@@ -1,0 +1,11 @@
+{
+    "name": "tayoken/boggle-auth",
+    "description": "Module d'authentification Boggle - SAE R3.01",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*",
+        "ext-curl": "*",
+        "phpmailer/phpmailer": "^6.9"
+    }
+}

@@ -1,0 +1,5 @@
+.env
+/vendor/
+.DS_Store
+config/database.php
+sql/sae_bdd.sql
