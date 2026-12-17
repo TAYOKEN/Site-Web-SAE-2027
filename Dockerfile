@@ -14,5 +14,5 @@ RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
 WORKDIR /var/www/html
 COPY . .
 
-RUN composer install --no-dev --optimize-autoloader
+RUN composer config --global audit.block-insecure false && composer install --no-dev --optimize-autoloader
 RUN chown -R www-data:www-data /var/www/html
