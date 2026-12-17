@@ -1,8 +1,11 @@
 FROM php:8.2-apache
 
-RUN apt-get update && apt-get install -y libpq-dev unzip git \
-    && docker-php-ext-install pdo pdo_pgsql \
-    && curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+ENV LANG C.UTF-8
+
+RUN apt-get update && apt-get install -y libpq-dev unzip git libcurl4-openssl-dev \
+    && docker-php-ext-install pdo pdo_pgsql curl \
+    && curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer \
+    && rm -rf /var/lib/apt/lists/*
 
 ENV APACHE_DOCUMENT_ROOT /var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf

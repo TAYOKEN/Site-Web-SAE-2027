@@ -5,18 +5,26 @@ use PHPMailer\PHPMailer\Exception;
 class MailerService {
     public static function sendResetEmail(string $toEmail, string $pseudo, string $resetLink): bool {
         $env = getenv('APP_ENV') ?: 'local';
-        $subject = "Boggle Online - Reinitialisation de votre mot de passe";
+        $subject = "Réinitialisation de votre mot de passe";
+        $safePseudo = htmlspecialchars($pseudo, ENT_QUOTES, 'UTF-8');
+        $safeLink = htmlspecialchars($resetLink, ENT_QUOTES, 'UTF-8');
+
         $htmlBody = "
-            <h2>Bonjour " . htmlspecialchars($pseudo, ENT_QUOTES, 'UTF-8') . ",</h2>
+            <h2>Bonjour {$safePseudo},</h2>
             <p>Vous avez demandé la réinitialisation de votre mot de passe sur <strong>Boggle Online</strong>.</p>
-            <p><a href='{$resetLink}'>Cliquez ici pour choisir un nouveau mot de passe</a></p>
+            <p><a href='{$safeLink}'>Cliquez ici pour choisir un nouveau mot de passe</a></p>
             <p><small>Ce lien est valable 30 minutes et ne peut être utilisé qu'une seule fois.</small></p>
         ";
 
-        // MODE PRODUCTION : API Relais de l'enseignant (Render bloque SMTP)
+        // partie API 
         if ($env === 'production') {
             $apiUrl = getenv('MAIL_API_URL');
             $apiKey = getenv('MAIL_API_KEY');
+
+            if (!$apiUrl || !$apiKey) {
+                error_log("Erreur MailerService : MAIL_API_URL ou MAIL_API_KEY manquant en production.");
+                return false;
+            }
 
             $payload = json_encode([
                 'to'      => $toEmail,
@@ -36,11 +44,22 @@ class MailerService {
                 CURLOPT_TIMEOUT        => 10
             ]);
 
-            curl_exec($ch);
+            $response = curl_exec($ch);
+            $curlError = curl_error($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
 
-            return $httpCode >= 200 && $httpCode < 300;
+            if ($curlError) {
+                error_log("Erreur cURL API Mail : " . $curlError);
+                return false;
+            }
+
+            if ($httpCode < 200 || $httpCode >= 300) {
+                error_log("Erreur HTTP API Mail ({$httpCode}) : " . $response);
+                return false;
+            }
+
+            return true;
         }
 
         // MODE LOCAL : PHPMailer via SMTP
@@ -48,12 +67,16 @@ class MailerService {
         $mail = new PHPMailer(true);
         try {
             $mail->isSMTP();
-            $mail->Host       = getenv('SMTP_HOST') ?: 'smtp.univ-eiffel.fr';
+            $mail->Host       = getenv('SMTP_HOST') ?: 'partage.univ-eiffel.fr';
             $mail->SMTPAuth   = true;
             $mail->Username   = getenv('SMTP_USER');
             $mail->Password   = getenv('SMTP_PASS');
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = (int)(getenv('SMTP_PORT') ?: 587);
+
+            $port = (int)(getenv('SMTP_PORT') ?: 465);
+            $mail->Port       = $port;
+            $mail->SMTPSecure = ($port === 465)
+                ? PHPMailer::ENCRYPTION_SMTPS
+                : PHPMailer::ENCRYPTION_STARTTLS;
             $mail->CharSet    = 'UTF-8';
 
             $mail->setFrom(getenv('SMTP_FROM') ?: getenv('SMTP_USER'), 'Boggle Online');
