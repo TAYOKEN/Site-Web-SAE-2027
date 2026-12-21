@@ -81,9 +81,12 @@ th {
                 <h1 style="margin:0; color:#f59e0b;">BOGGLE</h1>
                 <small>Connecté en tant que <strong><?= htmlspecialchars($_SESSION['pseudo']) ?></strong></small>
             </div>
-            <div style="display:flex; gap:1rem; align-items:center;">
-                <a href="partie.php" class="btn-new">Nouvelle partie</a>
-                <a href="logout.php" class="btn-logout">Déconnexion</a>
+                    <div style="display:flex; gap:1rem; align-items:center;">
+                        <a href="partie.php" class="btn-new">Nouvelle partie</a>
+                         <form method="POST" action="logout.php" style="margin:0;">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(getCsrfToken()) ?>">
+                         <button type="submit" class="btn-logout" style="border:none; cursor:pointer; font-family:inherit;">Déconnexion</button>
+                     </form>
             </div>
         </header>
 

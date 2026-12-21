@@ -1,9 +1,20 @@
 <?php
+date_default_timezone_set('UTC');
+
+if (getenv('APP_ENV') === 'production') {
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+}
+
 ini_set('session.use_strict_mode', '1');
+
+$isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
 session_set_cookie_params([
     'lifetime' => 0,
     'path'     => '/',
-    'secure'   => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+    'secure'   => $isHttps,
     'httponly' => true,
     'samesite' => 'Lax'
 ]);
@@ -33,4 +44,21 @@ function requireAuth(): void {
         header('Location: index.php?error=auth_required');
         exit;
     }
+}
+
+function checkRateLimit(string $action, int $maxAttempts, int $windowSeconds): bool {
+    $now = time();
+    $key = 'rate_limit_' . $action;
+    $attempts = $_SESSION[$key] ?? [];
+
+    $attempts = array_values(array_filter($attempts, fn(int $ts) => ($now - $ts) < $windowSeconds));
+    $_SESSION[$key] = $attempts;
+
+    return count($attempts) < $maxAttempts;
+}
+
+
+function recordRateLimitAttempt(string $action): void {
+    $key = 'rate_limit_' . $action;
+    $_SESSION[$key][] = time();
 }
