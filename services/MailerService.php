@@ -7,21 +7,31 @@ class MailerService {
 
     public static function sendResetEmail(string $toEmail, string $pseudo, string $resetLink): bool {
         $env = getenv('APP_ENV') ?: 'local';
+        error_log("[MAILER] Début envoi reset | APP_ENV={$env}");
 
-        // MODE PRODUCTION
+        // MODE PRODUCTION : Relais officiel de l'enseignant (Render bloque SMTP)
         if ($env === 'production') {
             $apiKey = getenv('RELAY_API_KEY');
             if ($apiKey === false || $apiKey === '') {
-                error_log('Relais : variable RELAY_API_KEY absente');
+                error_log('[MAILER][PROD] ERREUR : variable RELAY_API_KEY absente ou vide');
                 return false;
             }
 
-            
+            // Vérification rapide du préfixe HTTPS
+            if (!str_starts_with($resetLink, 'https://')) {
+                error_log('[MAILER][PROD] ATTENTION : le lien ne commence pas par https:// (vérifier APP_URL sur Render)');
+            }
+
             $payload = json_encode([
                 'type' => 'password_reset',
                 'to'   => $toEmail,
                 'link' => $resetLink,
             ], JSON_UNESCAPED_SLASHES);
+
+            if ($payload === false) {
+                error_log('[MAILER][PROD] ERREUR : échec json_encode');
+                return false;
+            }
 
             $ch = curl_init(self::RELAY_ENDPOINT);
             curl_setopt_array($ch, [
@@ -35,22 +45,33 @@ class MailerService {
                 CURLOPT_TIMEOUT        => 10,
             ]);
 
-            $response = curl_exec($ch);
-            $httpCode = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $response  = curl_exec($ch);
+            $curlErrno = curl_errno($ch);
+            $curlError = curl_error($ch);
+            $httpCode  = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             curl_close($ch);
 
-            // log des codes html
-            if ($response === false || $httpCode !== 202) {
-                error_log('Relais : code ' . $httpCode);
+            if ($response === false || $curlErrno !== 0) {
+                error_log("[MAILER][PROD] ERREUR cURL ({$curlErrno}) : {$curlError}");
                 return false;
             }
 
+            if ($httpCode !== 202) {
+                // On extrait uniquement le code d'erreur technique (ex: invalid_link, no_site_url)
+                $decoded = json_decode($response, true);
+                $apiError = is_array($decoded) && isset($decoded['error']) ? $decoded['error'] : 'non_specifie';
+                error_log("[MAILER][PROD] REFUS Relais | HTTP={$httpCode} | error={$apiError}");
+                return false;
+            }
+
+            error_log('[MAILER][PROD] SUCCES : Relais a accepté le mail (HTTP 202)');
             return true;
         }
 
-        // MODE LOCAL
+        // MODE LOCAL : PHPMailer via SMTP
+        error_log('[MAILER][LOCAL] Utilisation de PHPMailer SMTP');
         require_once __DIR__ . '/../vendor/autoload.php';
-        $subject = "Réinitialisation de votre mot de passe";
+        $subject = "Boggle Online - Réinitialisation de votre mot de passe";
         $safePseudo = htmlspecialchars($pseudo, ENT_QUOTES, 'UTF-8');
         $safeLink = htmlspecialchars($resetLink, ENT_QUOTES, 'UTF-8');
 
@@ -82,9 +103,11 @@ class MailerService {
             $mail->Subject = $subject;
             $mail->Body    = $htmlBody;
 
-            return $mail->send();
+            $sent = $mail->send();
+            error_log('[MAILER][LOCAL] Résultat envoi SMTP : ' . ($sent ? 'SUCCES' : 'ECHEC'));
+            return $sent;
         } catch (Exception $e) {
-            error_log("Erreur PHPMailer : " . $mail->ErrorInfo);
+            error_log("[MAILER][LOCAL] Erreur PHPMailer : " . $mail->ErrorInfo);
             return false;
         }
     }
